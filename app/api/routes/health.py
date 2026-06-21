@@ -10,6 +10,11 @@ from app.core.config import Settings, get_settings
 router = APIRouter(tags=["health"])
 
 
+@router.get("/healthz")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}
+
+
 @router.get("/health")
 async def health(
     settings: Annotated[Settings, Depends(get_settings)],

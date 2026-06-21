@@ -14,11 +14,27 @@ jobs:
 
       - name: Push to HF Space
         run: |
+          # Clone HF Space into temp dir, syncing deployable files
+          SPACE_URL="https://rajeshsub:${{ secrets.HF_TOKEN }}@huggingface.co/spaces/rajeshsub/raw-api-agent"
+          TMPDIR=$(mktemp -d)
+          git clone "$SPACE_URL" "$TMPDIR"
+
+          cd "$TMPDIR"
           git config user.email "action@github.com"
           git config user.name "GitHub Action"
 
-          # Build README with HF frontmatter
-          cat << 'FRONTMATTER' > /tmp/hf-readme.md
+          # Sync deployable files from source repo
+          rm -rf app/ requirements.txt Dockerfile .dockerignore README.md
+          cp -r "$GITHUB_WORKSPACE/app" .
+          cp "$GITHUB_WORKSPACE/requirements.txt" .
+          cp "$GITHUB_WORKSPACE/Dockerfile" .
+          cp "$GITHUB_WORKSPACE/.dockerignore" .
+
+          # Never commit compiled bytecode to the Space history
+          find app -type d -name __pycache__ -prune -exec rm -rf {} +
+
+          # Build README with HF frontmatter prepended
+          cat << 'FRONTMATTER' > README.md
           ---
           title: Raw API Agent
           emoji: 🤖
@@ -30,15 +46,13 @@ jobs:
           ---
 
           FRONTMATTER
-          cat README.md >> /tmp/hf-readme.md
+          cat "$GITHUB_WORKSPACE/README.md" >> README.md
 
-          # Orphan branch — single commit, no history, no large files
-          git checkout --orphan hf-deploy
-          git rm -rf --cached .
-          git add app/ requirements.txt Dockerfile .dockerignore
-          cp /tmp/hf-readme.md README.md
-          git add README.md
-          git commit -m "Deploy to HF Space"
-
-          git remote add space https://rajeshsub:${{ secrets.HF_TOKEN }}@huggingface.co/spaces/rajeshsub/raw-api-agent
-          git push space hf-deploy:main --force
+          # Commit and push (normal incremental, no --force, no orphan branch)
+          git add app/ requirements.txt Dockerfile .dockerignore README.md
+          if git diff --cached --quiet; then
+            echo "No changes to deploy"
+            exit 0
+          fi
+          git commit -m "Sync deployable files from ${GITHUB_SHA}"
+          git push origin main

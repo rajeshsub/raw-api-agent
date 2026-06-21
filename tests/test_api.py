@@ -30,6 +30,13 @@ def test_health_no_auth_needed(test_client: TestClient) -> None:
     assert resp.status_code == 200
 
 
+def test_healthz_simple_probe(test_client: TestClient) -> None:
+    resp = test_client.get("/healthz")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+
+
 def test_run_valid_goal(test_client: TestClient) -> None:
     resp = test_client.post(
         "/agent/run",
