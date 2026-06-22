@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 # Create non-root user
-RUN useradd --create-home --shell /bin/bash appuser
+RUN useradd -m -u 1000 appuser
 
 WORKDIR /app
 
