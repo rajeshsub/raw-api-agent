@@ -21,6 +21,18 @@ class Settings(BaseSettings):
     max_agent_iterations: int = 10
     log_level: str = "INFO"
 
+    @property
+    def api_keys(self) -> set[str]:
+        """Valid endpoint API keys.
+
+        ``API_KEY`` may hold a single key or a comma-separated list of keys.
+        Surrounding whitespace and trailing/empty entries are ignored, so
+        values like ``"key1, key2,"`` are accepted.
+        """
+        if not self.api_key:
+            return set()
+        return {key.strip() for key in self.api_key.split(",") if key.strip()}
+
 
 @lru_cache
 def get_settings() -> Settings:

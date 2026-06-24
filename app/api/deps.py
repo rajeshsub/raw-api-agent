@@ -11,5 +11,5 @@ async def verify_api_key(
     x_api_key: Annotated[str, Header()],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> None:
-    if x_api_key != settings.api_key:
+    if x_api_key not in settings.api_keys:
         raise HTTPException(status_code=401, detail="Invalid API key")

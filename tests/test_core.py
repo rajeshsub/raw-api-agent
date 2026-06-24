@@ -28,6 +28,22 @@ def test_get_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         get_settings.cache_clear()
 
 
+def test_api_keys_parsing() -> None:
+    from app.core.config import Settings
+
+    def make(api_key: str) -> Settings:
+        return Settings(gemini_api_key="gk", tavily_api_key="tk", api_key=api_key)
+
+    # Single key (backwards compatible).
+    assert make("solo").api_keys == {"solo"}
+
+    # Comma-separated list, with spaces and a trailing empty entry.
+    assert make("k1, k2,k3, ").api_keys == {"k1", "k2", "k3"}
+
+    # Empty.
+    assert make("").api_keys == set()
+
+
 # ---------------------------------------------------------------------------
 # logging
 # ---------------------------------------------------------------------------
