@@ -1,35 +1,47 @@
 name: CI
 
+# Tests what a push to main changes and then updates the Hugging Face Space, so an untested or
+# failing commit is never deployed. A branch is tested by hand: "Run workflow" on the Actions
+# page, or `gh workflow run ci.yml --ref <branch>`; only main is deployed.
 on:
   push:
-    branches: ["main", "develop"]
-  pull_request:
-    branches: ["main"]
+    branches: [main]
+    paths-ignore: [".github/**", ".vscode/**", "docs/**", "CONTEXT.md", ".gitignore", "LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time on a branch, newest last, so an older commit can't be deployed over a newer one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
 
       - name: Install dependencies
         run: pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: Lint — ruff
+      - name: Lint (ruff)
         run: ruff check app/ tests/
 
-      - name: Lint — black
+      - name: Lint (black)
         run: black --check app/ tests/
 
-      - name: Lint — mypy
+      - name: Lint (mypy)
         run: mypy app/ --strict
 
-      - name: Lint — bandit
+      - name: Lint (bandit)
         run: bandit -r app/ -c pyproject.toml
 
       - name: Test
@@ -38,3 +50,59 @@ jobs:
           GEMINI_API_KEY: "test-dummy-key"
           API_KEY: "test-api-key"
           AGENT_WORKSPACE: "/tmp/test-workspace"
+
+  sync:
+    name: Update the Hugging Face Space
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to HF Space
+        run: |
+          # Clone HF Space into temp dir, syncing deployable files
+          SPACE_URL="https://rajeshsub:${{ secrets.HF_TOKEN }}@huggingface.co/spaces/rajeshsub/raw-api-agent"
+          TMPDIR=$(mktemp -d)
+          git clone "$SPACE_URL" "$TMPDIR"
+
+          cd "$TMPDIR"
+          git config user.email "action@github.com"
+          git config user.name "GitHub Action"
+
+          # Sync deployable files from source repo
+          rm -rf app/ requirements.txt Dockerfile .dockerignore README.md
+          cp -r "$GITHUB_WORKSPACE/app" .
+          cp "$GITHUB_WORKSPACE/requirements.txt" .
+          cp "$GITHUB_WORKSPACE/Dockerfile" .
+          cp "$GITHUB_WORKSPACE/.dockerignore" .
+
+          # Never commit compiled bytecode to the Space history
+          find app -type d -name __pycache__ -prune -exec rm -rf {} +
+
+          # Build README with HF frontmatter prepended
+          cat << 'FRONTMATTER' > README.md
+          ---
+          title: Raw API Agent
+          emoji: 🤖
+          colorFrom: indigo
+          colorTo: purple
+          sdk: docker
+          app_port: 7860
+          pinned: false
+          ---
+
+          FRONTMATTER
+          cat "$GITHUB_WORKSPACE/README.md" >> README.md
+
+          # Commit and push (normal incremental, no --force, no orphan branch)
+          git add app/ requirements.txt Dockerfile .dockerignore README.md
+          if git diff --cached --quiet; then
+            echo "No changes to deploy"
+            exit 0
+          fi
+          git commit -m "Sync deployable files from ${GITHUB_SHA}"
+          git push origin main
