@@ -1,8 +1,10 @@
 # raw-api-agent
 
+[![CI](https://github.com/rajeshsub/raw-api-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/rajeshsub/raw-api-agent/actions/workflows/ci.yml)
+
 Goal-driven AI agent built on raw Gemini function calling — no LangChain, no framework abstractions. Python 3.13 + FastAPI.
 
-**Live demo:** [huggingface.co/spaces/rajeshsub/raw-api-agent](https://huggingface.co/spaces/rajeshsub/raw-api-agent) — every push to `main` is automatically deployed.
+**Live demo:** [huggingface.co/spaces/rajeshsub/raw-api-agent](https://huggingface.co/spaces/rajeshsub/raw-api-agent) — every change pushed to `main` is deployed once its tests pass.
 
 ![raw-api-agent demo](assets/raw-api-agent-demo.gif)
 
